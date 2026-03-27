@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a2332 0%, #2c3e50 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .chat-container {
+            width: 500px;
+            height: 700px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+            border: 3px solid #ff6b35;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background: linear-gradient(135deg, #1a2332 0%, #2c3e50 50%, #34495e 100%);
+            color: white;
+            padding: 30px 25px;
+            text-align: center;
+            position: relative;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            border-bottom: 2px solid rgba(255, 107, 53, 0.3);
+            animation: headerGlow 4s ease-in-out infinite alternate;
+        }
+
+        .chat-header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(255, 107, 53, 0.1) 0%, rgba(255, 140, 66, 0.05) 100%);
+            pointer-events: none;
+        }
+
+        .chat-header h1 {
+            font-size: 2em;
+            margin-bottom: 12px;
+            font-weight: 700;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            letter-spacing: 0.5px;
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .chat-header p {
+            opacity: 0.95;
+            font-size: 1em;
+            font-weight: 400;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            margin-bottom: 5px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .brand-badge {
+            position: absolute;
+            top: 20px;
+            right: 25px;
+            font-size: 0.85em;
+            opacity: 0.9;
+            font-weight: 600;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            letter-spacing: 1px;
+            z-index: 10;
+            color: #ff6b35;
+        }
+
+        /* Subtle header animation */
+        @keyframes headerGlow {
+            0% {
+                box-shadow: 0 4px 20px rgba(0,0,0,0.3), 0 0 0 rgba(255, 107, 53, 0);
+            }
+            100% {
+                box-shadow: 0 4px 20px rgba(0,0,0,0.3), 0 0 15px rgba(255, 107, 53, 0.1);
+            }
+        }
+
+        .country-selector {
+            padding: 20px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            display: flex;
+            gap: 15px;
+            align-items: flex-end;
+        }
+
+        .selector-group {
+            flex: 1;
+        }
+
+        .selector-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #1a2332;
+            font-size: 14px;
+        }
+
+        .selector-group select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 15px;
+            background: white;
+            cursor: pointer;
+            color: #1a2332;
+        }
+
+        .selector-group select:focus {
+            outline: none;
+            border-color: #ff6b35;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #fafafa;
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 15px 18px;
+            border-radius: 20px;
+            word-wrap: break-word;
+            line-height: 1.4;
+        }
+
+        .user-message {
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 8px;
+            box-shadow: 0 2px 8px rgba(255, 107, 53, 0.3);
+        }
+
+        .bot-message {
+            background: white;
+            color: #1a2332;
+            align-self: flex-start;
+            border-bottom-left-radius: 8px;
+            border: 1px solid #e9ecef;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .chat-input-container {
+            padding: 20px;
+            border-top: 1px solid #e9ecef;
+            background: white;
+        }
+
+        .chat-input {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+
+        .chat-input textarea {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 20px;
+            font-size: 15px;
+            font-family: inherit;
+            resize: none;
+            outline: none;
+            min-height: 50px;
+            max-height: 120px;
+            color: #1a2332;
+        }
+
+        .chat-input textarea:focus {
+            border-color: #ff6b35;
+        }
+
+        .chat-input button {
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(255, 107, 53, 0.3);
+        }
+
+        .chat-input button:hover {
+            background: linear-gradient(135deg, #e55a2b 0%, #ff7a32 100%);
+            transform: scale(1.05);
+        }
+
+        .chat-input button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* Streaming animation for typing effect */
+        .streaming-text {
+            border-right: 2px solid #ff6b35;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { border-right-color: #ff6b35; }
+            51%, 100% { border-right-color: transparent; }
+        }
+
+        .stream-complete {
+            border-right: none;
+            animation: none;
+        }
+
+        /* Enhanced typing indicator */
+        .typing-indicator {
+            display: none;
+            color: #ff6b35;
+            font-style: italic;
+            font-weight: 600;
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(135deg, #fff3f0 0%, #ffe8e0 100%);
+            margin: 10px 20px;
+            border-radius: 15px;
+            border-left: 4px solid #ff6b35;
+            position: relative;
+            animation: pulse 2s ease-in-out infinite alternate;
+        }
+
+        .typing-indicator::before {
+            content: '⚡';
+            margin-right: 8px;
+            font-size: 1.2em;
+            animation: bounce 1s ease-in-out infinite alternate;
+        }
+
+        .typing-indicator::after {
+            content: '';
+            display: inline-block;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: #ff6b35;
+            animation: typing-dots 1.4s infinite;
+            margin-left: 5px;
+        }
+
+        @keyframes pulse {
+            0% { 
+                background: linear-gradient(135deg, #fff3f0 0%, #ffe8e0 100%);
+                box-shadow: 0 2px 8px rgba(255, 107, 53, 0.2);
+            }
+            100% { 
+                background: linear-gradient(135deg, #ffe8e0 0%, #ffd4cc 100%);
+                box-shadow: 0 4px 16px rgba(255, 107, 53, 0.3);
+            }
+        }
+
+        @keyframes bounce {
+            0% { transform: translateY(0px); }
+            100% { transform: translateY(-3px); }
+        }
+
+        @keyframes typing-dots {
+            0%, 20% { opacity: 0; }
+            40% { opacity: 1; }
+            60%, 100% { opacity: 0; }
+        }
+
+        .welcome-message {
+            text-align: center;
+            color: #1a2332;
+            font-style: italic;
+            margin: 20px 0;
+            background: linear-gradient(135deg, #fff3f0 0%, #ffe8e0 100%);
+            padding: 20px;
+            border-radius: 15px;
+            border-left: 4px solid #ff6b35;
+        }
+
+        .example-questions {
+            background: linear-gradient(135deg, #fff3f0 0%, #ffe8e0 100%);
+            border-radius: 15px;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 4px solid #ff6b35;
+        }
+
+        .example-questions h4 {
+            margin-bottom: 10px;
+            color: #1a2332;
+            font-weight: 600;
+        }
+
+        .example-questions ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .example-questions li {
+            padding: 8px 0;
+            cursor: pointer;
+            color: #1a2332;
+            border-bottom: 1px solid rgba(255, 107, 53, 0.2);
+            transition: all 0.2s;
+        }
+
+        .example-questions li:hover {
+            background: rgba(255, 107, 53, 0.1);
+            padding-left: 10px;
+            border-radius: 8px;
+            color: #ff6b35;
+        }
+
+        .example-questions li:last-child {
+            border-bottom: none;
+        }
+
+        /* Scrollbar styling */
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-messages::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: #ff6b35;
+            border-radius: 3px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb:hover {
+            background: #e55a2b;
+        }
+
+        .rating-section {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #e9ecef;
+            text-align: center;
+        }
+
+        .rating-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 10px;
+        }
+
+        .rating-btn {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 50%;
+            width: 45px;
+            height: 45px;
+            cursor: pointer;
+            font-size: 20px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .rating-btn:hover {
+            background: #e9ecef;
+            transform: scale(1.1);
+        }
+
+        .rating-btn.selected {
+            background: #ff6b35;
+            color: white;
+            border-color: #ff6b35;
+        }
+
+        .rating-btn.positive.selected {
+            background: #28a745;
+            border-color: #28a745;
+        }
+
+        .rating-btn.negative.selected {
+            background: #dc3545;
+            border-color: #dc3545;
+        }
+
+        .comment-section {
+            margin-top: 10px;
+            display: none;
+        }
+
+        .comment-section.show {
+            display: block;
+        }
+
+        .comment-input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            font-size: 14px;
+            resize: vertical;
+            min-height: 60px;
+            color: #1a2332;
+        }
+
+        .comment-input:focus {
+            outline: none;
+            border-color: #ff6b35;
+        }
+
+        .comment-submit {
+            margin-top: 8px;
+            padding: 6px 16px;
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .comment-submit:hover {
+            background: linear-gradient(135deg, #e55a2b 0%, #ff7a32 100%);
+        }
+
+        .rating-thank-you {
+            color: #28a745;
+            font-size: 14px;
+            margin-top: 10px;
+            display: none;
+        }
+
+        /* Mobile responsiveness */
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+                align-items: flex-start;
+                padding-top: 20px;
+            }
+            
+            .chat-container {
+                width: 100%;
+                height: calc(100vh - 40px);
+                max-width: 500px;
+            }
+        }
+
+        .powered-by {
+            text-align: center;
+            padding: 10px;
+            font-size: 0.8em;
+            color: #666;
+            background: #f8f9fa;
+            border-top: 1px solid #e9ecef;
+        }
+
+        /* Link styling in bot messages */
+        .bot-message a {
+            color: #ff6b35;
+            text-decoration: underline;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        .bot-message a:hover {
+            color: #e55a2b;
+            text-decoration: none;
+        }
+
+        /* Contact recommendation styling */
+        .contact-recommendation {
+            background: linear-gradient(135deg, #fff3f0 0%, #ffe8e0 100%);
+            border-left: 4px solid #ff6b35;
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .contact-person {
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 107, 53, 0.2);
+        }
+
+        .contact-person:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+
+        .contact-name {
+            font-weight: 600;
+            color: #1a2332;
+            margin-bottom: 5px;
+        }
+
+        .contact-info {
+            color: #555;
+            line-height: 1.4;
+        }
+
+        /* Chat Icon Image */
+        .chat-icon {
+            display: inline-block;
+            margin-right: 15px;
+            vertical-align: middle;
+        }
+
+        .chat-icon img {
+            width: 50px;
+            height: auto;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        .new-chat-section {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        .new-chat-btn {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 10px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #1a2332;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .new-chat-btn:hover {
+            background: #e9ecef;
+            transform: scale(1.05);
+        }
+
+        .new-chat-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* Memory full warning banner */
+        .memory-warning {
+            display: none;
+            background: linear-gradient(135deg, #fff3f0 0%, #ffe8e0 100%);
+            border-left: 4px solid #ff6b35;
+            margin: 15px 0;
+            padding: 15px 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(255, 107, 53, 0.2);
+            animation: slideIn 0.3s ease-out;
+            max-width: 85%;
+            align-self: center;
+        }
+
+        .memory-warning.show {
+            display: block;
+        }
+
+        .memory-warning-message {
+            color: #1a2332;
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 12px;
+            line-height: 1.5;
+        }
+
+        .memory-warning-icon {
+            font-size: 18px;
+            margin-right: 8px;
+        }
+
+        .memory-warning-btn {
+            background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 2px 8px rgba(255, 107, 53, 0.3);
+        }
+
+        .memory-warning-btn:hover {
+            background: linear-gradient(135deg, #e55a2b 0%, #ff7a32 100%);
+            transform: scale(1.05);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Rating functionality styles */
+    </style>
+</head>
+<body>
+<div class="chat-container">
+    <div class="chat-header">
+        <div class="brand-badge">
+            RAG
+        </div>
+        
+        <h1>
+            <div class="chat-icon">
+                <span style="font-size: 2.5rem;" aria-hidden="true">💬</span>
+            </div>
+            RAG Assistant
+        </h1>
+        <p>Hi! I'm Aria — ask me about policies and workplace topics 💬</p>
+    </div>
+
+    <div class="country-selector">
+        <div class="selector-group">
+            <label for="countrySelect">Select your country:</label>
+            <select id="countrySelect">
+                <option value="">Choose your location...</option>
+                <option value="Norway">🇳🇴 Norway</option>
+                <option value="Sweden">🇸🇪 Sweden</option>
+                <option value="Denmark">🇩🇰 Denmark</option>
+                <option value="Finland">🇫🇮 Finland</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="chat-messages" id="chatMessages">
+        <div class="example-questions" id="exampleQuestions">
+            <h4>💡 Here are some things you can ask me:</h4>
+            <ul>
+                <li onclick="askExample('How many vacation days do I get?')">• How many vacation days do I get?</li>
+                <li onclick="askExample('What are the sick leave rules?')">• What are the sick leave rules?</li>
+                <li onclick="askExample('What benefits do we have?')">• What benefits do we have?</li>
+                <li onclick="askExample('Tell me about parental leave')">• Tell me about parental leave</li>
+                <li onclick="askExample('What are our working hours?')">• What are our working hours?</li>
+                <li onclick="askExample('Who should I contact about my salary?')">• Who should I contact about my salary?</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="typing-indicator" id="typingIndicator">
+        🤔 Let me look that up for you...
+    </div>
+
+    <div class="chat-input-container">
+        <div class="chat-input">
+                <textarea
+                        id="messageInput"
+                        placeholder="Please select your country first..."
+                        disabled
+                        rows="1"
+                ></textarea>
+            <button id="sendButton" disabled>📤</button>
+        </div>
+    </div>
+    
+    <div class="powered-by">
+        Powered by Local AI • 100% Private & Secure
+    </div>
+</div>
+
+<script>
+//<![CDATA[
+    let sessionId = 'session_' + Date.now();
+    let currentCountry = '';
+    let conversationHistory = []; // Track conversation for context
+    let currentConversationId = null; // Store current conversation ID
+    const MAX_CONVERSATION_HISTORY = 20; // Maximum messages before showing warning (10 exchanges)
+
+    const messageInput = document.getElementById('messageInput');
+    const sendButton = document.getElementById('sendButton');
+    const chatMessages = document.getElementById('chatMessages');
+    const typingIndicator = document.getElementById('typingIndicator');
+    const countrySelect = document.getElementById('countrySelect');
+
+    // Enable input when country is selected
+    function updateInputState() {
+        if (currentCountry) {
+            messageInput.disabled = false;
+            sendButton.disabled = false;
+            messageInput.placeholder = `What would you like to know? (${currentCountry})`;
+            messageInput.focus();
+            
+            // Clear chat and reset to initial state when country is selected
+            resetChat();
+        } else {
+            messageInput.disabled = true;
+            sendButton.disabled = true;
+            messageInput.placeholder = 'Please select your country first...';
+        }
+    }
+
+    // Enable input when country is selected
+    countrySelect.addEventListener('change', function() {
+        currentCountry = this.value;
+        updateInputState();
+    });
+
+    // Auto-resize textarea
+    messageInput.addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+    });
+
+    // Send message on Enter (but allow Shift+Enter for new lines)
+    messageInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey && !sendButton.disabled) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    // Send message on button click
+    sendButton.addEventListener('click', sendMessage);
+
+    // Function to convert URLs and emails to clickable links
+    function linkifyUrls(text) {
+        // Skip if text already contains HTML anchor tags (to avoid double-processing)
+        // Check for both opening and closing anchor tags
+        if (text.includes('<a ') && text.includes('</a>')) {
+            return text;
+        }
+        
+        // Regular expression to match URLs (http, https, and www) - excluding parentheses to prevent breaking markdown links
+        const urlRegex = /(https?:\/\/[^\s<>":{}|\\^`()]+|www\.[^\s<>":{}|\\^`()]+)/g;
+        // Regular expression to match email addresses
+        const emailRegex = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+        
+        // First handle URLs
+        text = text.replace(urlRegex, function(url) {
+            // Add https:// to www links
+            const href = url.startsWith('www.') ? 'https://' + url : url;
+            return `<a href="${href}" target="_blank">${url}</a>`;
+        });
+        
+        // Then handle email addresses
+        text = text.replace(emailRegex, function(email) {
+            return `<a href="mailto:${email}">${email}</a>`;
+        });
+        
+        return text;
+    }
+
+    // Function to format contact recommendations
+    function formatContactRecommendations(text) {
+        // Check if text contains contact recommendations
+        if (text.includes('📞 **For personalized assistance')) {
+            const parts = text.split('📞 **For personalized assistance, you can contact:**');
+            if (parts.length === 2) {
+                const mainResponse = parts[0].trim();
+                const contactSection = parts[1].trim();
+                
+                // Format the contact section
+                const formattedContacts = contactSection
+                    .replace(/\*\*(.*?)\*\*/g, '<div class="contact-name">$1</div>')
+                    .replace(/📧 (.*?)(\n|$)/g, '<div class="contact-info">📧 $1</div>')
+                    .replace(/📱 (.*?)(\n|$)/g, '<div class="contact-info">📱 $1</div>')
+                    .split('\n\n')
+                    .map(person => person.trim())
+                    .filter(person => person.length > 0)
+                    .map(person => `<div class="contact-person">${person}</div>`)
+                    .join('');
+                
+                return mainResponse + 
+                    '<div class="contact-recommendation">' +
+                    '<strong>📞 For personalized assistance, you can contact:</strong>' +
+                    formattedContacts +
+                    '</div>';
+            }
+        }
+        return text;
+    }
+
+    // Example question function
+    function askExample(question) {
+        if (!currentCountry) {
+            alert('Please select your country first!');
+            return;
+        }
+        messageInput.value = question;
+        sendMessage();
+    }
+
+    async function sendMessage() {
+        const question = messageInput.value.trim();
+
+        if (!question || !currentCountry) return;
+
+        // Disable input while processing
+        messageInput.disabled = true;
+        sendButton.disabled = true;
+
+        // Add user message
+        addMessage(question, 'user');
+        messageInput.value = '';
+        messageInput.style.height = 'auto';
+
+        // Show typing indicator immediately
+        // typingIndicator.style.display = 'block';
+        // typingIndicator.innerHTML = '🤖 RAG Assistant is thinking and preparing your response...';
+        // chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        // Create streaming bot message placeholder
+        const streamingMessage = createStreamingMessage();
+        
+        // Add a temporary "thinking" message in the streaming bubble
+        streamingMessage.innerHTML = '<span style="color: #666; font-style: italic; background: rgba(255, 107, 53, 0.1); padding: 8px 12px; border-radius: 8px; display: inline-block;">🤔 Let me find that information for you...</span>';
+        
+        try {
+            // Use fetch API with POST for streaming response (supports large conversation history in body)
+            const requestBody = {
+                question: question,
+                country: currentCountry,
+                conversationHistory: conversationHistory, // Send as array, not string
+                sessionId: sessionId
+            };
+            
+            const response = await fetch('/api/chat/stream', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'text/event-stream'
+                },
+                body: JSON.stringify(requestBody)
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let fullResponse = '';
+            let streamingStarted = false;
+            let currentEventName = null;
+            let currentEventData = null;
+            
+            console.log('Streaming connection opened');
+            
+            // Helper function to handle SSE events
+            const handleSSEEvent = (eventName, eventData) => {
+                try {
+                    if (eventName === 'start') {
+                        console.log('Stream started:', eventData);
+                        // Keep the placeholder message until first chunk arrives
+                    } else if (eventName === 'chunk') {
+                        console.log('Received chunk, length:', eventData ? eventData.length : 0);
+                        // Hide typing indicator and clear placeholder on first chunk
+                        if (!streamingStarted) {
+                            typingIndicator.style.display = 'none';
+                            streamingMessage.innerHTML = ''; // Clear placeholder
+                            streamingStarted = true;
+                        }
+                        
+                        const data = JSON.parse(eventData);
+                        const content = data.content;
+                        fullResponse += content;
+                        
+                        // Debug: Log if we receive HTML tags
+                        if (content.includes('<a ') && content.includes('</a>')) {
+                            console.log('🔗 Received HTML tag chunk:', content.substring(0, 100));
+                        }
+                        if (fullResponse.includes('<a ') && fullResponse.includes('</a>')) {
+                            console.log('🔗 Full response now contains HTML tag');
+                        }
+                        
+                        // Update streaming message with new content
+                        updateStreamingMessage(streamingMessage, fullResponse);
+                    } else if (eventName === 'contacts') {
+                        const data = JSON.parse(eventData);
+                        const contacts = data.contacts;
+                        
+                        // Add contact recommendations
+                        if (contacts && contacts.trim() !== '') {
+                            const contactHtml = formatContactRecommendations(contacts);
+                            streamingMessage.innerHTML += contactHtml;
+                        }
+                    } else if (eventName === 'complete') {
+                        console.log('Stream completed:', eventData);
+                        const data = JSON.parse(eventData);
+                        currentConversationId = data.conversationId; // Store conversation ID
+                        console.log('Stored conversationId:', currentConversationId);
+                        
+                        // Remove streaming cursor and add rating section
+                        streamingMessage.classList.remove('streaming-text');
+                        streamingMessage.classList.add('stream-complete');
+                        
+                        // Add current conversation to history for future context
+                        conversationHistory.push(question);
+                        conversationHistory.push(fullResponse);
+                        console.log('Updated conversation history, length:', conversationHistory.length);
+                        
+                        // Check if memory is getting full and show warning
+                        checkMemoryWarning();
+                        
+                        // Add rating section for bot messages
+                        const ratingSection = document.createElement('div');
+                        ratingSection.className = 'rating-section';
+                        ratingSection.innerHTML = `
+                            <div class="rating-text" style="font-size: 14px; margin-bottom: 10px; color: #666;">
+                                Did this help? 😊
+                            </div>
+                            <div class="rating-buttons">
+                                <button class="rating-btn positive" onclick="rateAnswer(this, 'positive')" title="Yes, helpful!">
+                                    👍
+                                </button>
+                                <button class="rating-btn negative" onclick="rateAnswer(this, 'negative')" title="Not quite">
+                                    👎
+                                </button>
+                            </div>
+                            <div class="comment-section">
+                                <textarea class="comment-input" placeholder="I'd love to hear your thoughts - what could be better?"></textarea>
+                                <button class="comment-submit" onclick="submitFeedback(this)">Send Feedback</button>
+                            </div>
+                            <div class="rating-thank-you">
+                                Thanks for helping me improve! 🙏
+                            </div>
+                        `;
+                        streamingMessage.appendChild(ratingSection);
+                        
+                        // Scroll to the start of the bot response instead of the very bottom
+                        streamingMessage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    } else if (eventName === 'error') {
+                        const data = JSON.parse(eventData || '{}');
+                        console.error('Streaming error:', data.error);
+                        
+                        // Hide typing indicator
+                        typingIndicator.style.display = 'none';
+                        
+                        // Show error message
+                        streamingMessage.innerHTML = `Sorry, I encountered an error: ${data.error || 'Please try again.'}`;
+                        streamingMessage.classList.remove('streaming-text');
+                        streamingMessage.classList.add('stream-complete');
+                    }
+                } catch (error) {
+                    console.error('Error parsing SSE event:', error, 'Event:', eventName, 'Data:', eventData);
+                }
+            };
+            
+            // Parse SSE stream manually
+            while (true) {
+                const { done, value } = await reader.read();
+                
+                if (value) {
+                    buffer += decoder.decode(value, { stream: true });
+                }
+                
+                // Process complete lines from buffer
+                let newlineIndex;
+                while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+                    const line = buffer.substring(0, newlineIndex).trim();
+                    buffer = buffer.substring(newlineIndex + 1);
+                    
+                    if (line.startsWith('event:')) {
+                        // If we have a pending event, process it first
+                        if (currentEventName && currentEventData) {
+                            handleSSEEvent(currentEventName, currentEventData);
+                        }
+                        currentEventName = line.substring(6).trim();
+                        currentEventData = '';
+                    } else if (line.startsWith('data:')) {
+                        // Append data (SSE allows multiple data lines)
+                        // Note: Don't trim here - preserve original data
+                        const data = line.substring(5); // Remove "data:" prefix but keep rest as-is
+                        if (currentEventData !== null && currentEventData !== '') {
+                            currentEventData += '\n' + data;
+                        } else {
+                            currentEventData = data;
+                        }
+                    } else if (line === '') {
+                        // Empty line indicates end of event
+                        if (currentEventName && currentEventData !== null) {
+                            // Trim only for processing, but preserve original for JSON parsing
+                            const trimmedData = currentEventData.trim();
+                            if (trimmedData) {
+                                handleSSEEvent(currentEventName, trimmedData);
+                            }
+                        }
+                        currentEventName = null;
+                        currentEventData = null;
+                    }
+                }
+                
+                if (done) {
+                    // Process any remaining event in buffer
+                    if (currentEventName && currentEventData !== null && currentEventData.trim()) {
+                        console.log('Processing final event:', currentEventName, 'data length:', currentEventData.length);
+                        handleSSEEvent(currentEventName, currentEventData.trim());
+                    }
+                    // Process any remaining buffer content
+                    if (buffer.trim()) {
+                        console.log('Processing remaining buffer:', buffer.substring(0, 100));
+                    }
+                    console.log('Stream completed, total response length:', fullResponse.length);
+                    break;
+                }
+            }
+
+        } catch (error) {
+            console.error('Streaming error:', error);
+            console.error('Error stack:', error.stack);
+            
+            // Hide typing indicator
+            typingIndicator.style.display = 'none';
+            
+            // Show error in UI if streaming hasn't started
+            if (!streamingStarted) {
+                streamingMessage.innerHTML = 'Sorry, I encountered a connection error. Please try again.';
+                streamingMessage.classList.remove('streaming-text');
+                streamingMessage.classList.add('stream-complete');
+            }
+            
+            // Fallback to regular API if streaming fails
+            try {
+                const formData = new FormData();
+                formData.append('question', question);
+                formData.append('country', currentCountry);
+                formData.append('language', 'en'); // Pass language
+                formData.append('conversationHistory', JSON.stringify(conversationHistory)); // Pass conversation history
+                formData.append('sessionId', sessionId);
+
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                currentConversationId = data.conversationId; // Store conversation ID from fallback
+                console.log('Stored conversationId (fallback):', currentConversationId);
+                streamingMessage.innerHTML = data.answer;
+                streamingMessage.classList.remove('streaming-text');
+                streamingMessage.classList.add('stream-complete');
+                
+                // Add current conversation to history for fallback scenario too
+                conversationHistory.push(question);
+                conversationHistory.push(data.answer);
+                console.log('Updated conversation history (fallback), length:', conversationHistory.length);
+                
+                // Check if memory is getting full and show warning
+                checkMemoryWarning();
+                
+                // Add rating section for fallback response
+                const ratingSection = document.createElement('div');
+                ratingSection.className = 'rating-section';
+                ratingSection.innerHTML = `
+                    <div class="rating-text" style="font-size: 14px; margin-bottom: 10px; color: #666;">
+                        Did this help? 😊
+                    </div>
+                    <div class="rating-buttons">
+                        <button class="rating-btn positive" onclick="rateAnswer(this, 'positive')" title="Yes, helpful!">
+                            👍
+                        </button>
+                        <button class="rating-btn negative" onclick="rateAnswer(this, 'negative')" title="Not quite">
+                            👎
+                        </button>
+                    </div>
+                    <div class="comment-section">
+                        <textarea class="comment-input" placeholder="I'd love to hear your thoughts - what could be better?"></textarea>
+                        <button class="comment-submit" onclick="submitFeedback(this)">Send Feedback</button>
+                    </div>
+                    <div class="rating-thank-you">
+                        Thanks for helping me improve! 🙏
+                    </div>
+                `;
+                streamingMessage.appendChild(ratingSection);
+                
+                // Scroll to the start of the bot response for fallback too
+                streamingMessage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                
+            } catch (fallbackError) {
+                streamingMessage.innerHTML = 'Sorry, I encountered an error. Please try again.';
+                streamingMessage.classList.remove('streaming-text');
+                streamingMessage.classList.add('stream-complete');
+                console.error('Fallback error:', fallbackError);
+            }
+        }
+
+        // Re-enable input
+        messageInput.disabled = false;
+        sendButton.disabled = false;
+        messageInput.focus();
+    }
+
+    function createStreamingMessage() {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message bot-message streaming-text';
+        messageDiv.innerHTML = ''; // Start empty for streaming
+
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        // Remove welcome message and examples after first interaction
+        const welcomeMsg = chatMessages.querySelector('.welcome-message');
+        const examples = chatMessages.querySelector('.example-questions');
+        if (welcomeMsg) welcomeMsg.remove();
+        if (examples) examples.remove();
+
+        return messageDiv;
+    }
+
+    function updateStreamingMessage(messageDiv, content) {
+        // Format the content with proper formatting
+        let formattedContent = content.replace(/\n/g, '<br>');
+        
+        // Only call linkifyUrls if there are no HTML anchor tags already present
+        // This prevents double-processing and preserves backend-generated HTML links
+        const hasHtmlTags = formattedContent.includes('<a ') && formattedContent.includes('</a>');
+        if (hasHtmlTags) {
+            console.log('🔗 Detected HTML tags in content, skipping linkifyUrls');
+        } else {
+            formattedContent = linkifyUrls(formattedContent);
+        }
+        
+        messageDiv.innerHTML = formattedContent;
+    }
+
+    function addMessage(text, sender) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${sender}-message`;
+
+        // Format the message
+        if (sender === 'bot') {
+            // Convert newlines to <br> and make URLs/emails clickable for bot messages
+            let formattedText = text.replace(/\n/g, '<br>');
+            formattedText = formatContactRecommendations(formattedText);
+            formattedText = linkifyUrls(formattedText);
+            messageDiv.innerHTML = formattedText;
+            
+            // Add rating section for bot messages
+            const ratingSection = document.createElement('div');
+            ratingSection.className = 'rating-section';
+            ratingSection.innerHTML = `
+                <div class="rating-text" style="font-size: 14px; margin-bottom: 10px; color: #666;">
+                    Did this help? 😊
+                </div>
+                <div class="rating-buttons">
+                    <button class="rating-btn positive" onclick="rateAnswer(this, 'positive')" title="Yes, helpful!">
+                        👍
+                    </button>
+                    <button class="rating-btn negative" onclick="rateAnswer(this, 'negative')" title="Not quite">
+                        👎
+                    </button>
+                </div>
+                <div class="comment-section">
+                    <textarea class="comment-input" placeholder="I'd love to hear your thoughts - what could be better?"></textarea>
+                    <button class="comment-submit" onclick="submitFeedback(this)">Send Feedback</button>
+                </div>
+                <div class="rating-thank-you">
+                    Thanks for helping me improve! 🙏
+                </div>
+            `;
+            messageDiv.appendChild(ratingSection);
+        } else {
+            messageDiv.textContent = text;
+        }
+
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        // Remove welcome message and examples after first interaction
+        if (sender === 'user') {
+            const welcomeMsg = chatMessages.querySelector('.welcome-message');
+            const examples = chatMessages.querySelector('.example-questions');
+            if (welcomeMsg) welcomeMsg.remove();
+            if (examples) examples.remove();
+        }
+    }
+
+    // Function to ask a follow-up question
+    function askFollowUp(question) {
+        messageInput.value = question;
+        sendMessage();
+    }
+
+    // Rating functionality
+    function rateAnswer(button, rating) {
+        const ratingButtons = button.parentElement;
+        const ratingSection = button.closest('.rating-section');
+        const commentSection = ratingSection.querySelector('.comment-section');
+        
+        // Clear previous selections
+        ratingButtons.querySelectorAll('.rating-btn').forEach(btn => {
+            btn.classList.remove('selected');
+        });
+        
+        // Mark selected button
+        button.classList.add('selected');
+        
+        // Show comment section
+        commentSection.classList.add('show');
+        
+        // Store rating for submission
+        ratingSection.dataset.rating = rating;
+        
+        console.log(`User rated: ${rating}`);
+    }
+
+    async function submitFeedback(button) {
+        const ratingSection = button.closest('.rating-section');
+        const commentInput = ratingSection.querySelector('.comment-input');
+        const rating = ratingSection.dataset.rating;
+        const comment = commentInput.value.trim();
+        const thankYouDiv = ratingSection.querySelector('.rating-thank-you');
+        
+        // Get the bot message text
+        const messageDiv = ratingSection.closest('.message');
+        const messageText = messageDiv.textContent.replace('Was this answer helpful?', '').trim();
+        
+        try {
+            console.log('Submitting feedback with conversationId:', currentConversationId);
+            
+            if (!currentConversationId) {
+                alert('No conversation ID found. Please ask a question first.');
+                return;
+            }
+            
+            // Send feedback to backend
+            const formData = new FormData();
+            formData.append('rating', rating);
+            formData.append('comment', comment);
+            formData.append('conversationId', currentConversationId);
+            formData.append('sessionId', sessionId);
+            
+            const response = await fetch('/api/feedback', {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (response.ok) {
+                // Hide rating buttons and comment section
+                ratingSection.querySelector('.rating-buttons').style.display = 'none';
+                ratingSection.querySelector('.comment-section').style.display = 'none';
+                ratingSection.querySelector('.rating-text').style.display = 'none';
+                
+                // Show thank you message
+                thankYouDiv.style.display = 'block';
+                
+                console.log('Feedback submitted successfully');
+            } else {
+                console.error('Failed to submit feedback');
+                alert('Failed to submit feedback. Please try again.');
+            }
+        } catch (error) {
+            console.error('Error submitting feedback:', error);
+            alert('Error submitting feedback. Please try again.');
+        }
+    }
+
+    // Function to check if conversation history is getting too long
+    function checkMemoryWarning() {
+        if (conversationHistory.length >= MAX_CONVERSATION_HISTORY) {
+            // Check if warning already exists in chat messages
+            let existingWarning = chatMessages.querySelector('.memory-warning');
+            if (!existingWarning) {
+                // Create and insert warning banner
+                const warningDiv = document.createElement('div');
+                warningDiv.className = 'memory-warning show';
+                warningDiv.innerHTML = `
+                    <div class="memory-warning-message">
+                        <span class="memory-warning-icon">💬</span>
+                        We've had a great conversation! To keep things running smoothly, you might want to start fresh if you have new questions.
+                    </div>
+                    <button class="memory-warning-btn" onclick="startNewChat()">
+                        🆕 Start Fresh Chat
+                    </button>
+                `;
+                chatMessages.appendChild(warningDiv);
+                
+                // Scroll warning into view smoothly
+                setTimeout(() => {
+                    warningDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 100);
+            }
+        } else {
+            // Remove warning if it exists and history is below threshold
+            const existingWarning = chatMessages.querySelector('.memory-warning');
+            if (existingWarning) {
+                existingWarning.remove();
+            }
+        }
+    }
+
+    // Function to start a new chat (called when user clicks the button)
+    function startNewChat() {
+        // Clear all messages
+        chatMessages.innerHTML = '';
+        
+        // Add example questions back
+        const examplesDiv = document.createElement('div');
+        examplesDiv.className = 'example-questions';
+        let examplesHTML = `<h4>💡 Here are some things you can ask me:</h4><ul>`;
+        examplesHTML += `<li onclick="askExample('How many vacation days do I get?')">• How many vacation days do I get?</li>`;
+        examplesHTML += `<li onclick="askExample('What are the sick leave rules?')">• What are the sick leave rules?</li>`;
+        examplesHTML += `<li onclick="askExample('What benefits do we have?')">• What benefits do we have?</li>`;
+        examplesHTML += `<li onclick="askExample('Tell me about parental leave')">• Tell me about parental leave</li>`;
+        examplesHTML += `<li onclick="askExample('What are our working hours?')">• What are our working hours?</li>`;
+        examplesHTML += `<li onclick="askExample('Who should I contact about my salary?')">• Who should I contact about my salary?</li>`;
+        examplesHTML += '</ul>';
+        examplesDiv.innerHTML = examplesHTML;
+        chatMessages.appendChild(examplesDiv);
+        
+        // Reset session ID for new conversation
+        sessionId = 'session_' + Date.now();
+        conversationHistory = []; // Clear conversation history
+        currentConversationId = null; // Clear conversation ID
+        
+        // Scroll to top
+        chatMessages.scrollTop = 0;
+        
+        // Focus on input if country is selected
+        if (currentCountry) {
+            messageInput.focus();
+        }
+    }
+
+    // Function to reset chat to initial state (used when country changes)
+    function resetChat() {
+        // Clear all messages
+        chatMessages.innerHTML = '';
+        
+        // Add example questions back
+        const examplesDiv = document.createElement('div');
+        examplesDiv.className = 'example-questions';
+        let examplesHTML = `<h4>💡 Here are some things you can ask me:</h4><ul>`;
+        examplesHTML += `<li onclick="askExample('How many vacation days do I get?')">• How many vacation days do I get?</li>`;
+        examplesHTML += `<li onclick="askExample('What are the sick leave rules?')">• What are the sick leave rules?</li>`;
+        examplesHTML += `<li onclick="askExample('What benefits do we have?')">• What benefits do we have?</li>`;
+        examplesHTML += `<li onclick="askExample('Tell me about parental leave')">• Tell me about parental leave</li>`;
+        examplesHTML += `<li onclick="askExample('What are our working hours?')">• What are our working hours?</li>`;
+        examplesHTML += `<li onclick="askExample('Who should I contact about my salary?')">• Who should I contact about my salary?</li>`;
+        examplesHTML += '</ul>';
+        examplesDiv.innerHTML = examplesHTML;
+        chatMessages.appendChild(examplesDiv);
+        
+        // Reset session ID for new conversation
+        sessionId = 'session_' + Date.now();
+        conversationHistory = []; // Clear conversation history
+        currentConversationId = null; // Clear conversation ID
+        
+        // Scroll to top
+        chatMessages.scrollTop = 0;
+    }
+
+    // New Chat functionality - users can continue the conversation naturally through the input field
+    // The chatbot intelligently determines if questions are follow-ups or new topics based on conversation history
+
+//]]>
+</script>
+</body>
+</html>

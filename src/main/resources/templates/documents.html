@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Assistant - Documents Management</title>
+    <style>
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0b1220; color: #e6e9ef; }
+        header { padding: 16px 24px; background: #0f172a; border-bottom: 2px solid #ff6b35; display: flex; justify-content: space-between; align-items: center; }
+        .title { font-weight: 700; letter-spacing: 0.3px; color: #ff6b35; }
+        .container { padding: 24px; max-width: 1680px; margin: 0 auto; }
+        .card { background: #0f172a; border: 1px solid #1f2937; border-radius: 10px; padding: 16px; }
+        .section-title { font-size: 14px; color: #ff6b35; margin: 0 0 8px 0; letter-spacing: .2px; font-weight: 600; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #1f2937; vertical-align: middle; }
+        th { color: #94a3b8; font-weight: 600; border-bottom: 2px solid #ff6b35; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: #cbd5e1; }
+        a.button { color: #ff6b35; border: 1px solid #ff6b35; padding: 6px 10px; border-radius: 8px; text-decoration: none; font-size: 14px; transition: all .15s ease; }
+        a.button:hover { background: #ff6b35; color: #0f172a; }
+        button.exclude-btn { color: #ef4444; border: 1px solid #ef4444; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; transition: all .15s ease; }
+        button.exclude-btn:hover { background: #ef4444; color: #fff; }
+        button.exclude-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        a.view-btn { color: #ff6b35; border: 1px solid #ff6b35; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 13px; text-decoration: none; display: inline-block; transition: all .15s ease; }
+        a.view-btn:hover { background: #ff6b35; color: #fff; }
+        .url-cell { display: flex; align-items: center; gap: 8px; }
+        .url-cell .mono { flex: 1; min-width: 0; }
+        .muted { color: #94a3b8; }
+        .pill { display:inline-block; padding:2px 6px; border:1px solid #ff6b35; border-radius:999px; font-size:12px; color:#ff6b35; background: rgba(255, 107, 53, 0.1); }
+        .table-wrap { overflow:auto; max-height: 75vh; }
+        .status { margin-top: 8px; font-size: 12px; padding: 8px; border-radius: 6px; display: none; }
+        .status.success { background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid #10b981; }
+        .status.error { background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid #ef4444; }
+    </style>
+    <script>
+        async function fetchJSON(url) {
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) throw new Error('Request failed: ' + url);
+            return res.json();
+        }
+
+        function escapeHtml(s) {
+            return (s||'').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+        }
+
+        function showStatus(message, isError) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = 'status ' + (isError ? 'error' : 'success');
+            status.style.display = 'block';
+            setTimeout(() => { status.style.display = 'none'; }, 5000);
+        }
+
+        async function excludeDocument(sourceUrl, title, btn) {
+            if (!confirm(`⚠️ Are you sure you want to exclude "${title}"?\n\nThis will remove all embedded chunks for this document from the database. This action cannot be undone.`)) {
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Removing...';
+
+            try {
+                const response = await fetch(`/api/admin/documents/exclude?sourceUrl=${encodeURIComponent(sourceUrl)}`, {
+                    method: 'DELETE',
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showStatus(`✅ Document excluded successfully. Removed ${data.chunksRemoved || 0} chunks.`, false);
+                    // Remove row from table
+                    btn.closest('tr').remove();
+                    // Update count
+                    const countEl = document.getElementById('doc-count');
+                    if (countEl) {
+                        const current = parseInt(countEl.textContent) || 0;
+                        countEl.textContent = Math.max(0, current - 1);
+                    }
+                } else {
+                    showStatus(`❌ Error: ${data.error || 'Unknown error'}`, true);
+                    btn.disabled = false;
+                    btn.textContent = 'Exclude';
+                }
+            } catch (e) {
+                showStatus(`❌ Error: ${e.message}`, true);
+                btn.disabled = false;
+                btn.textContent = 'Exclude';
+            }
+        }
+
+        async function loadDocuments() {
+            try {
+                const documents = await fetchJSON('/api/admin/documents/list');
+                const tbody = document.getElementById('documents-body');
+                tbody.innerHTML = '';
+
+                document.getElementById('doc-count').textContent = documents.length;
+
+                documents.forEach(d => {
+                    const tr = document.createElement('tr');
+                    const dateStr = d.lastUpdated ? new Date(d.lastUpdated).toLocaleString() : '—';
+                    const url = d.url || '';
+                    tr.innerHTML = `
+                        <td>${escapeHtml(d.title || 'Untitled')}</td>
+                        <td><span class="pill">${escapeHtml(d.fileType || 'Unknown')}</span></td>
+                        <td class="url-cell">
+                            <span class="mono" style="font-size:11px; max-width:400px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(url)}">${escapeHtml(url)}</span>
+                            ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="view-btn" title="Open in new tab">View</a>` : ''}
+                        </td>
+                        <td class="mono" style="font-size:11px;">${dateStr}</td>
+                        <td>
+                            <button class="exclude-btn" onclick="excludeDocument('${escapeHtml(d.url)}', '${escapeHtml(d.title || 'Untitled')}', this)">Exclude</button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (e) {
+                console.error('Error loading documents:', e);
+                showStatus('Failed to load documents: ' + (e.message || 'Unknown error'), true);
+            }
+        }
+
+        window.addEventListener('load', loadDocuments);
+    </script>
+</head>
+<body>
+    <header>
+        <div class="title">RAG Assistant · Documents Management</div>
+        <nav>
+            <a class="button" href="/admin">← Back to Admin</a>
+            <a class="button" href="/">Open Chat</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <h3 class="section-title">Embedded documents & pages</h3>
+            <div class="muted" style="margin-bottom:8px;">Total documents/pages: <span id="doc-count">0</span></div>
+            <div id="status" class="status"></div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Type</th>
+                            <th>URL</th>
+                            <th>Last Updated</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="documents-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+

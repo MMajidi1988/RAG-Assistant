@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Assistant - Manual Knowledge Entry</title>
+    <style>
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0b1220; color: #e6e9ef; }
+        header { padding: 16px 24px; background: #0f172a; border-bottom: 2px solid #ff6b35; display: flex; justify-content: space-between; align-items: center; }
+        .title { font-weight: 700; letter-spacing: 0.3px; color: #ff6b35; }
+        .container { padding: 24px; max-width: 1200px; margin: 0 auto; }
+        .card { background: #0f172a; border: 1px solid #1f2937; border-radius: 10px; padding: 24px; }
+        .section-title { font-size: 18px; color: #ff6b35; margin: 0 0 16px 0; letter-spacing: .2px; font-weight: 600; }
+        .muted { color: #94a3b8; font-size: 14px; margin-bottom: 16px; }
+        label { display: block; margin-bottom: 6px; color: #94a3b8; font-size: 13px; }
+        input[type="text"], select, textarea { width: 100%; background: #0b1220; border: 1px solid #1f2937; border-radius: 6px; padding: 8px 12px; color: #e6e9ef; font-size: 13px; font-family: inherit; }
+        input[type="text"]:focus, select:focus, textarea:focus { outline: none; border-color: #ff6b35; }
+        textarea { resize: vertical; min-height: 300px; }
+        .file-upload-zone { border: 2px dashed #1f2937; border-radius: 8px; padding: 24px; text-align: center; background: #0b1220; transition: all 0.2s ease; cursor: pointer; margin-bottom: 12px; }
+        .file-upload-zone:hover { border-color: #ff6b35; background: #0d1426; }
+        .file-upload-zone.drag-over { border-color: #ff6b35; background: #1a2332; }
+        .file-upload-icon { font-size: 32px; color: #94a3b8; margin-bottom: 8px; }
+        .file-upload-text { color: #94a3b8; font-size: 13px; }
+        .file-upload-text strong { color: #ff6b35; }
+        #file-upload-input { display: none; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+        @media (max-width: 768px) { .form-grid { grid-template-columns: 1fr; } }
+        a.button { color: #ff6b35; border: 1px solid #ff6b35; padding: 6px 10px; border-radius: 8px; text-decoration: none; font-size: 14px; transition: all .15s ease; display: inline-block; }
+        a.button:hover { background: #ff6b35; color: #0f172a; }
+        button.button { color: #ff6b35; border: 1px solid #ff6b35; background: transparent; padding: 6px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; transition: all .15s ease; }
+        button.button:hover { background: #ff6b35; color: #0f172a; }
+        button.button.secondary { border: 1px solid #334155; color: #e2e8f0; }
+        button.button.secondary:hover { background: #334155; color: #fff; }
+        .button-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+        .status { margin-top: 8px; font-size: 12px; color: #94a3b8; display: none; }
+        .status.success { color: #10b981; }
+        .status.error { color: #ef4444; }
+        .required { color: #ef4444; }
+    </style>
+    <script>
+        function initializeDragAndDrop() {
+            const fileUploadZone = document.getElementById('file-upload-zone');
+            if (!fileUploadZone || fileUploadZone.dataset.initialized === 'true') return;
+            
+            fileUploadZone.dataset.initialized = 'true';
+            
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                fileUploadZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                fileUploadZone.addEventListener(eventName, () => {
+                    fileUploadZone.classList.add('drag-over');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                fileUploadZone.addEventListener(eventName, () => {
+                    fileUploadZone.classList.remove('drag-over');
+                }, false);
+            });
+
+            fileUploadZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files.length > 0) {
+                    uploadAndExtractFile(files[0]);
+                }
+            }, false);
+        }
+
+        function clearManualKnowledgeForm() {
+            document.getElementById('manual-knowledge-title').value = '';
+            document.getElementById('manual-knowledge-type').value = 'Admin Panel';
+            document.getElementById('manual-knowledge-country').value = 'General';
+            document.getElementById('manual-knowledge-source-url').value = '';
+            document.getElementById('manual-knowledge-text').value = '';
+            document.getElementById('file-upload-input').value = '';
+            document.getElementById('file-name-display').textContent = '';
+            currentFileBytes = null; // Clear stored file bytes
+            const status = document.getElementById('manual-knowledge-status');
+            status.style.display = 'none';
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                uploadAndExtractFile(file);
+            }
+        }
+
+        // Store file bytes for page extraction
+        let currentFileBytes = null;
+        
+        async function uploadAndExtractFile(file) {
+            const status = document.getElementById('manual-knowledge-status');
+            const fileNameDisplay = document.getElementById('file-name-display');
+            const textarea = document.getElementById('manual-knowledge-text');
+            
+            fileNameDisplay.textContent = `📄 ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+            fileNameDisplay.style.color = '#94a3b8';
+            
+            status.style.display = 'block';
+            status.textContent = `⏳ Extracting text from ${file.name}...`;
+            status.style.color = '#94a3b8';
+            status.className = 'status';
+            
+            const fileName = file.name.toLowerCase();
+            const typeSelect = document.getElementById('manual-knowledge-type');
+            if (fileName.endsWith('.pdf')) {
+                typeSelect.value = 'PDF';
+            } else if (fileName.endsWith('.docx') || fileName.endsWith('.doc')) {
+                typeSelect.value = 'Word';
+            } else if (fileName.endsWith('.pptx') || fileName.endsWith('.ppt')) {
+                typeSelect.value = 'PowerPoint';
+            } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+                typeSelect.value = 'Excel';
+            } else if (fileName.endsWith('.html') || fileName.endsWith('.htm')) {
+                typeSelect.value = 'HTML';
+            } else if (fileName.endsWith('.md')) {
+                typeSelect.value = 'Markdown';
+            } else if (fileName.endsWith('.txt')) {
+                typeSelect.value = 'Text';
+            }
+            
+            const titleInput = document.getElementById('manual-knowledge-title');
+            if (!titleInput.value.trim()) {
+                titleInput.value = file.name.replace(/\.[^/.]+$/, '');
+            }
+            
+            try {
+                // Read file as base64 for page extraction (do this first)
+                const fileBytesPromise = new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        try {
+                            // Convert ArrayBuffer to base64
+                            const arrayBuffer = e.target.result;
+                            const bytes = new Uint8Array(arrayBuffer);
+                            let binary = '';
+                            for (let i = 0; i < bytes.byteLength; i++) {
+                                binary += String.fromCharCode(bytes[i]);
+                            }
+                            currentFileBytes = btoa(binary);
+                            resolve(currentFileBytes);
+                        } catch (err) {
+                            console.warn('Could not convert file to base64:', err);
+                            currentFileBytes = null;
+                            resolve(null);
+                        }
+                    };
+                    reader.onerror = () => {
+                        currentFileBytes = null;
+                        resolve(null);
+                    };
+                    reader.readAsArrayBuffer(file);
+                });
+                
+                // Wait for file bytes to be read, then extract text
+                await fileBytesPromise;
+                
+                // Extract text
+                const formData = new FormData();
+                formData.append('file', file);
+                
+                const res = await fetch('/api/admin/extract-file-text', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await res.json();
+                
+                if (data.success && data.extractedText) {
+                    textarea.value = data.extractedText;
+                    status.textContent = `✅ Extracted ${data.extractedText.length} characters from ${file.name}${currentFileBytes ? ' (page extraction ready)' : ''}`;
+                    status.className = 'status success';
+                    setTimeout(() => { status.style.display = 'none'; }, 3000);
+                } else {
+                    status.textContent = `❌ Error: ${data.error || 'Failed to extract text from file'}`;
+                    status.className = 'status error';
+                    fileNameDisplay.textContent = '';
+                    currentFileBytes = null;
+                }
+            } catch (e) {
+                status.textContent = `❌ Error: ${e.message}`;
+                status.className = 'status error';
+                fileNameDisplay.textContent = '';
+                currentFileBytes = null;
+            }
+        }
+
+        async function saveManualKnowledge() {
+            const title = document.getElementById('manual-knowledge-title').value.trim();
+            const type = document.getElementById('manual-knowledge-type').value;
+            const country = document.getElementById('manual-knowledge-country').value;
+            const sourceUrl = document.getElementById('manual-knowledge-source-url').value.trim();
+            const content = document.getElementById('manual-knowledge-text').value.trim();
+            
+            if (!title) {
+                alert('Please enter a document title.');
+                return;
+            }
+            
+            if (!content) {
+                alert('Please enter content to embed.');
+                return;
+            }
+            
+            if (!confirm(`💾 This will:\n• Create embeddings for "${title}"\n• Save as "Admin Panel - ${type}"\n• Add to database\n\nContinue?`)) {
+                return;
+            }
+            
+            const btn = document.getElementById('save-manual-knowledge-btn');
+            const status = document.getElementById('manual-knowledge-status');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            status.style.display = 'block';
+            status.textContent = '⏳ Processing and embedding content...';
+            status.style.color = '#94a3b8';
+            status.className = 'status';
+            
+            try {
+                const requestBody = {
+                    title: title,
+                    type: type,
+                    country: country,
+                    sourceUrl: sourceUrl || `admin-panel://${title.toLowerCase().replace(/\s+/g, '-')}`,
+                    content: content
+                };
+                
+                // Include file bytes if available (for page extraction)
+                if (currentFileBytes) {
+                    requestBody.fileBytes = currentFileBytes;
+                }
+                
+                const res = await fetch('/api/admin/manual-knowledge', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+                const data = await res.json();
+                
+                if (data.success) {
+                    status.textContent = `✅ Success! Saved ${data.chunksCreated || 0} chunks to database.`;
+                    status.className = 'status success';
+                    btn.disabled = false;
+                    btn.textContent = 'Save to Database';
+                    setTimeout(() => clearManualKnowledgeForm(), 2000);
+                } else {
+                    status.textContent = `❌ Error: ${data.error || 'Unknown error'}`;
+                    status.className = 'status error';
+                    btn.disabled = false;
+                    btn.textContent = 'Save to Database';
+                }
+            } catch (e) {
+                status.textContent = `❌ Error: ${e.message}`;
+                status.className = 'status error';
+                btn.disabled = false;
+                btn.textContent = 'Save to Database';
+            }
+        }
+
+        window.addEventListener('load', () => {
+            initializeDragAndDrop();
+        });
+    </script>
+</head>
+<body>
+    <header>
+        <div class="title">RAG Assistant · Manual Knowledge Entry</div>
+        <nav>
+            <a class="button" href="/admin">← Back to Admin</a>
+            <a class="button" href="/">Open Chat</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <h3 class="section-title">Manual Knowledge Entry</h3>
+            <div class="muted">Add knowledge manually to the database. Use this to add missed documents, self-knowledge about the assistant, or any other document content. Documents added here will be clearly marked as "Admin Panel" in the embedded documents list.</div>
+            
+            <div class="form-grid">
+                <div>
+                    <label for="manual-knowledge-title">Document Title: <span class="required">*</span></label>
+                    <input type="text" id="manual-knowledge-title" placeholder="e.g., Assistant self-knowledge, Policy document, etc.">
+                </div>
+                <div>
+                    <label for="manual-knowledge-type">Document Type: <span class="required">*</span></label>
+                    <select id="manual-knowledge-type">
+                        <option value="Admin Panel">Admin Panel</option>
+                        <option value="Word">Word Document</option>
+                        <option value="PDF">PDF</option>
+                        <option value="SharePoint Page">SharePoint Page</option>
+                        <option value="PowerPoint">PowerPoint</option>
+                        <option value="Excel">Excel</option>
+                        <option value="Text">Text File</option>
+                        <option value="HTML">HTML</option>
+                        <option value="Markdown">Markdown</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-grid">
+                <div>
+                    <label for="manual-knowledge-country">Country:</label>
+                    <select id="manual-knowledge-country">
+                        <option value="General">General (All Countries)</option>
+                        <option value="Norway">Norway</option>
+                        <option value="Sweden">Sweden</option>
+                        <option value="Denmark">Denmark</option>
+                        <option value="Finland">Finland</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="manual-knowledge-source-url">Source URL (optional):</label>
+                    <input type="text" id="manual-knowledge-source-url" placeholder="admin-panel://title or leave empty">
+                </div>
+            </div>
+            
+            <div>
+                <label for="manual-knowledge-text">Content: <span class="required">*</span></label>
+                
+                <div class="file-upload-zone" id="file-upload-zone" onclick="document.getElementById('file-upload-input').click()">
+                    <div class="file-upload-icon">📄</div>
+                    <div class="file-upload-text">
+                        <strong>Drag and drop a file here</strong> or <strong>click to browse</strong>
+                    </div>
+                    <div class="file-upload-text" style="margin-top:4px; font-size:11px;">
+                        Supports: PDF, Word, PowerPoint, Excel, Text, HTML, Markdown, and more
+                    </div>
+                </div>
+                <input type="file" id="file-upload-input" accept=".pdf,.doc,.docx,.txt,.html,.htm,.md,.pptx,.ppt,.xlsx,.xls" onchange="handleFileSelect(event)">
+                
+                <div style="margin-top:12px; display:flex; gap:8px; align-items:center;">
+                    <button class="button secondary" onclick="document.getElementById('file-upload-input').click(); return false;">📁 Upload File</button>
+                    <span class="muted" id="file-name-display" style="font-size:12px;"></span>
+                </div>
+                
+                <textarea id="manual-knowledge-text" rows="15" placeholder="Enter the content to embed here, or upload a file above. This will be chunked and embedded into the database."></textarea>
+            </div>
+            
+            <div class="button-group">
+                <button class="button" id="save-manual-knowledge-btn" onclick="saveManualKnowledge(); return false;">Save to Database</button>
+                <button class="button secondary" onclick="clearManualKnowledgeForm(); return false;">Clear Form</button>
+            </div>
+            <div id="manual-knowledge-status" class="status"></div>
+        </div>
+    </div>
+</body>
+</html>
+

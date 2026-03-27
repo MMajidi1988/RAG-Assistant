@@ -1,0 +1,58 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.5.3'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'dev.rag'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		// Use 21 if installed; Foojay in settings.gradle can provision a toolchain on fresh machines.
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+    // Spring Boot starters
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-cache'
+    implementation 'com.github.ben-manes.caffeine:caffeine'
+    
+    // Database
+    runtimeOnly 'org.postgresql:postgresql'
+    
+    // Apache Tika for local document processing (PDF, Word, etc.)
+    implementation 'org.apache.tika:tika-core:2.9.1'
+    implementation 'org.apache.tika:tika-parsers-standard-package:2.9.1'
+    
+    // JSoup for HTML parsing and web crawling
+    implementation 'org.jsoup:jsoup:1.17.2'
+    
+    // Jakarta annotations (for @PostConstruct)
+    implementation 'jakarta.annotation:jakarta.annotation-api:2.1.1'
+    
+    // Testing (H2 only for unit tests; runtime DB is PostgreSQL)
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'com.h2database:h2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
+
+// Configure JVM memory for bootRun to prevent OutOfMemoryError
+tasks.named('bootRun') {
+	jvmArgs = ['-Xmx2g', '-Xms1g']  // 2GB max heap, 1GB initial heap
+}

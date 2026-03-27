@@ -1,0 +1,289 @@
+# ================================================================
+# RAG Assistant - Application Configuration
+# ================================================================
+# 
+# SECURITY: No secrets or working defaults are committed. Use environment variables or application-local.properties.
+# Configuration priority: Environment variables > application-local.properties > application.properties > application.yml
+# ================================================================
+
+server:
+  port: 8080
+  max-http-header-size: 16384
+  tomcat:
+    threads:
+      max: ${SERVER_MAX_THREADS:200}
+      min-spare: ${SERVER_MIN_THREADS:10}
+    max-connections: ${SERVER_MAX_CONNECTIONS:8192}
+    accept-count: ${SERVER_ACCEPT_COUNT:100}
+    connection-timeout: ${SERVER_CONNECTION_TIMEOUT:20000}
+
+spring:
+  application:
+    name: rag-assistant
+  
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=1h
+  
+  web:
+    resources:
+      static-locations: classpath:/static/
+      cache-period: 0
+  
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${MAX_FILE_SIZE:50MB}
+      max-request-size: ${MAX_REQUEST_SIZE:50MB}
+      file-size-threshold: ${FILE_SIZE_THRESHOLD:2MB}
+  
+  datasource:
+    # No defaults: set DB_URL, DB_USERNAME, DB_PASSWORD (e.g. via env or application-local.properties).
+    url: ${DB_URL:}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: ${DB_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:30000}
+      idle-timeout: ${DB_IDLE_TIMEOUT:600000}
+      max-lifetime: ${DB_MAX_LIFETIME:1800000}
+      leak-detection-threshold: ${DB_LEAK_DETECTION:60000}
+  
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    properties:
+      hibernate:
+        format_sql: true
+
+openai:
+  api:
+    key: ${OPENAI_API_KEY:}
+  model: ${OPENAI_MODEL:gpt-4o}
+  max-tokens: ${OPENAI_MAX_TOKENS:2000}
+  temperature: ${OPENAI_TEMPERATURE:0.1}
+  timeout-seconds: ${OPENAI_TIMEOUT:60}
+  
+  embedding:
+    model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-large}
+    dimensions: 3072
+    timeout-seconds: ${OPENAI_EMBEDDING_TIMEOUT:30}
+  
+  response:
+    max-length: ${OPENAI_RESPONSE_MAX_LENGTH:1500}
+    include-links: ${OPENAI_INCLUDE_LINKS:true}
+    format-style: ${OPENAI_FORMAT_STYLE:structured}
+  
+  optimization:
+    enable-caching: ${OPENAI_ENABLE_CACHING:true}
+    batch-similar-questions: ${OPENAI_BATCH_QUESTIONS:true}
+    max-context-length: ${OPENAI_MAX_CONTEXT:3000}
+
+rag:
+  optimized:
+    max-results: 8
+    similarity-threshold: 0.05
+    context-max-length: 8000
+    enable-caching: true
+  
+  # Hybrid Search Configuration (NEW - combines vector + keyword search)
+  hybrid:
+    enabled: ${RAG_HYBRID_ENABLED:true}
+    vector-weight: ${RAG_VECTOR_WEIGHT:0.7}
+    keyword-weight: ${RAG_KEYWORD_WEIGHT:0.3}
+  
+  # Link Validation Configuration
+  link-validation:
+    enabled: ${RAG_LINK_VALIDATION:false}
+    timeout-ms: ${RAG_LINK_TIMEOUT:3000}
+    strict-relevance: ${RAG_STRICT_LINKS:true}
+    content-question-patterns: ${RAG_CONTENT_PATTERNS:"what,how,when,where,which,explain,describe,tell me about,list,show me"}
+    contact-question-patterns: ${RAG_CONTACT_PATTERNS:"who,contact,reach,speak to,talk to,get in touch"}
+    directory-page-patterns: ${RAG_DIRECTORY_PATTERNS:"who,contact,directory,team,staff"}
+    domain-rules:
+      sharepoint-people: ${RAG_SHAREPOINT_PEOPLE:"people,culture,who"}
+      office-forms: ${RAG_OFFICE_FORMS:"forms.office.com"}
+  
+  query-enhancement:
+    moving-patterns: ${RAG_MOVING_PATTERNS:"moving,permanent,residence,relocation"}
+    leave-patterns: ${RAG_LEAVE_PATTERNS:"leave,day off,time off"}
+    employment-keywords: ${RAG_EMPLOYMENT_KEYWORDS:"employment,terms,moving,relocation,permanent,residence,place,compassionate,leave"}
+
+  # Optional comma-separated URL substrings for your org (e.g. intranet host). Leave empty for generic use.
+  company-domain-hints: ${RAG_COMPANY_DOMAIN_HINTS:}
+
+  debugging:
+    document-match-patterns: ${RAG_DEBUG_PATTERNS:"employment,terms,moving,permanent place"}
+  
+  comprehensive:
+    max-results: 15
+    similarity-threshold: 0.1
+    context-max-length: 12000
+  
+  multilingual:
+    enabled: ${RAG_MULTILINGUAL_ENABLED:true}
+    cross-language-threshold: ${RAG_CROSS_LANG_THRESHOLD:0.05}
+    supported-languages: ${RAG_SUPPORTED_LANGUAGES:"en,sv,no,da"}
+    query-enhancement: ${RAG_QUERY_ENHANCEMENT:true}
+    keyword-expansion: ${RAG_KEYWORD_EXPANSION:true}
+
+ai:
+  debugging:
+    comprehensive-question-patterns: ${AI_COMPREHENSIVE_PATTERNS:"all,complete,entire,mention"}
+  multilingual:
+    log-language-detection: ${AI_LOG_LANGUAGE:true}
+    log-translation-attempts: ${AI_LOG_TRANSLATION:true}
+
+guardrails:
+  enabled: ${GUARDRAILS_ENABLED:true}
+  strict-mode: ${GUARDRAILS_STRICT_MODE:false}
+    
+
+  
+
+
+documents:
+  local:
+    enabled: true
+    folder: "Documents"
+    supported-extensions: "pdf,doc,docx,txt,md"
+    auto-detect-country: true
+    auto-detect-type: true
+  
+  chunk-size: 6000
+  chunk-overlap: 800
+  
+  scheduling:
+    document-ingestion:
+      cron: "${DOCUMENT_INGESTION_CRON:0 0 0 */6 * * *}"
+      enabled: ${DOCUMENT_INGESTION_ENABLED:false}
+
+logging:
+  level:
+    dev.rag.ragassistant: INFO
+    dev.rag.ragassistant.RAGService: DEBUG
+    org.springframework.boot: WARN
+    org.hibernate: WARN
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+security:
+  admin:
+    # No defaults: set both (non-empty) via env or application-local.properties to enable admin Basic Auth.
+    username: ${ADMIN_USERNAME:}
+    password: ${ADMIN_PASSWORD:}
+    realm: "RAG Assistant Admin"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+    metrics:
+      enabled: true
+
+monitoring:
+  openai:
+    cost-alerts:
+      enabled: ${OPENAI_COST_ALERTS:true}
+      daily-limit: ${OPENAI_DAILY_LIMIT:5.00}
+      monthly-limit: ${OPENAI_MONTHLY_LIMIT:20.00}
+      alert-threshold: ${OPENAI_ALERT_THRESHOLD:0.8}
+  usage:
+    track-tokens: ${TRACK_TOKEN_USAGE:true}
+    log-costs: ${LOG_COSTS:true}
+    export-metrics: ${EXPORT_METRICS:false}
+
+# ================================================================
+# Environment-Specific Profiles
+# Usage: --spring.profiles.active=production|testing|development
+# ================================================================
+
+---
+# Development Profile (Default)
+spring:
+  config:
+    activate:
+      on-profile: development
+openai:
+  model: gpt-4o
+  embedding:
+    model: text-embedding-3-large
+  max-tokens: 2000
+  temperature: 0.1
+  optimization:
+    enable-caching: false
+    batch-similar-questions: false
+
+---
+# Testing Profile (Cost-optimized)
+spring:
+  config:
+    activate:
+      on-profile: testing
+openai:
+  model: gpt-3.5-turbo
+  embedding:
+    model: text-embedding-3-large
+  max-tokens: 1500
+  temperature: 0.1
+  optimization:
+    enable-caching: true
+    batch-similar-questions: true
+    max-context-length: 2000
+
+---
+# Stage Profile (Production-like)
+spring:
+  config:
+    activate:
+      on-profile: stage
+openai:
+  api:
+    key: ${OPENAI_API_KEY:}
+  model: gpt-4o
+  embedding:
+    model: text-embedding-3-large
+  max-tokens: 2000
+  temperature: 0.1
+  timeout-seconds: 60
+  optimization:
+    enable-caching: true
+    batch-similar-questions: true
+    max-context-length: 3000
+
+---
+# Production Profile (Quality-optimized)
+spring:
+  config:
+    activate:
+      on-profile: production
+openai:
+  model: gpt-4o
+  embedding:
+    model: text-embedding-3-large
+  max-tokens: 2500
+  temperature: 0.05
+  optimization:
+    enable-caching: true
+    batch-similar-questions: true
+    max-context-length: 4000
+
+azure:
+  client-id: ${AZURE_CLIENT_ID:}
+  tenant-id: ${AZURE_TENANT_ID:}
+  client-secret: ${AZURE_CLIENT_SECRET:}
+
+sharepoint:
+  site-url: ${SHAREPOINT_SITE_URL:}
+  document-library: ${SHAREPOINT_DOCUMENT_LIBRARY:Documents}
+  site-pages: ${SHAREPOINT_SITE_PAGES:SitePages}
+  base-url: ${SHAREPOINT_BASE_URL:}

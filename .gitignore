@@ -1,0 +1,77 @@
+HELP.md
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Gradle problem reports (local diagnostics)
+**/reports/problems/
+
+### Logs ###
+*.log
+logs/
+**/app.log
+
+### Compiled files ###
+*.class
+!gradle/wrapper/gradle-wrapper.jar
+
+### Sensitive files ###
+sharepoint_tokens.json
+*.tokens.json
+**/tokens.json
+application-local.properties
+**/application-local.properties
+*.local.properties
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### macOS ###
+.DS_Store
+.AppleDouble
+.LSOverride
+
+### Windows ###
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+### Env / secrets (common local patterns) ###
+.env
+.env.*
+!.env.example
+
+### Misc ###
+*.swp
+*.swo
+*~

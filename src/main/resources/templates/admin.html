@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Assistant - Admin</title>
+    <style>
+        html { scroll-behavior: smooth; }
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0b1220; color: #e6e9ef; }
+        header { padding: 16px 24px; background: #0f172a; border-bottom: 2px solid #ff6b35; display: flex; justify-content: space-between; align-items: center; }
+        .title { font-weight: 700; letter-spacing: 0.3px; color: #ff6b35; }
+        .container { padding: 24px; max-width: 1680px; margin: 0 auto; }
+        .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+        .card { background: #0f172a; border: 1px solid #1f2937; border-radius: 10px; padding: 16px; }
+        .kpi { display: flex; flex-direction: column; gap: 4px; }
+        .kpi .label { color: #94a3b8; font-size: 12px; }
+        .kpi .value { font-size: 24px; font-weight: 700; color: #ff6b35; }
+        .kpi-card { transition: background .15s ease, border-color .15s ease; cursor: pointer; border-left: 3px solid transparent; }
+        .kpi-card:hover { background: #0d1426; border-color: #334155; border-left-color: #ff6b35; }
+        .section-title { font-size: 14px; color: #ff6b35; margin: 0 0 8px 0; letter-spacing: .2px; font-weight: 600; }
+        .section-title.collapsible { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 8px; }
+        .section-title.collapsible:hover { color: #ff8c5a; }
+        .section-title.collapsible::before { content: '▼'; font-size: 10px; transition: transform 0.2s ease; }
+        .section-title.collapsible.collapsed::before { transform: rotate(-90deg); }
+        .collapsible-content { overflow: hidden; transition: max-height 0.3s ease, opacity 0.2s ease; }
+        .collapsible-content.collapsed { max-height: 0; opacity: 0; padding: 0; margin: 0; }
+        .collapsible-content:not(.collapsed) { max-height: 5000px; opacity: 1; }
+        .file-upload-zone { border: 2px dashed #1f2937; border-radius: 8px; padding: 24px; text-align: center; background: #0b1220; transition: all 0.2s ease; cursor: pointer; }
+        .file-upload-zone:hover { border-color: #ff6b35; background: #0d1426; }
+        .file-upload-zone.drag-over { border-color: #ff6b35; background: #1a2332; }
+        .file-upload-icon { font-size: 32px; color: #94a3b8; margin-bottom: 8px; }
+        .file-upload-text { color: #94a3b8; font-size: 13px; }
+        .file-upload-text strong { color: #ff6b35; }
+        #file-upload-input { display: none; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #1f2937; vertical-align: top; }
+        td { word-break: break-word; }
+        th { color: #94a3b8; font-weight: 600; border-bottom: 2px solid #ff6b35; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; color: #cbd5e1; }
+        a.button { color: #ff6b35; border: 1px solid #ff6b35; padding: 6px 10px; border-radius: 8px; text-decoration: none; font-size: 14px; transition: all .15s ease; }
+        a.button:hover { background: #ff6b35; color: #0f172a; }
+        button.button { color: #ff6b35; border: 1px solid #ff6b35; background: transparent; }
+        button.button:hover { background: #ff6b35; color: #0f172a; }
+        a.kpi-link { text-decoration: none; color: inherit; display: block; }
+        .row-2 { grid-column: span 6; }
+        .row-1 { grid-column: span 3; }
+        .row-6 { grid-column: span 6; }
+        .row-12 { grid-column: span 12; }
+        @media (max-width: 960px) { .row-2 { grid-column: span 12; } .row-1 { grid-column: span 6; } }
+        @media (max-width: 640px) { .row-1 { grid-column: span 12; } }
+        .muted { color: #94a3b8; }
+        .pill { display:inline-block; padding:2px 6px; border:1px solid #ff6b35; border-radius:999px; font-size:12px; color:#ff6b35; background: rgba(255, 107, 53, 0.1); }
+        .table-wrap { overflow:auto; max-height: 70vh; }
+        .flash { box-shadow: 0 0 0 2px #ff6b35 inset; animation: flash 1.2s ease-out 1; }
+        @keyframes flash { 0% { box-shadow: 0 0 0 2px #ff6b35 inset; } 100% { box-shadow: 0 0 0 0px transparent inset; } }
+        #reembed-status { color: #ff6b35; }
+    </style>
+    <script>
+        async function fetchJSON(url) {
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) throw new Error('Request failed: ' + url);
+            return res.json();
+        }
+
+        function setText(id, value) {
+            document.getElementById(id).textContent = value ?? '—';
+        }
+
+        function fmtPct(v) { return v == null ? '—' : (Math.round(v * 1000) / 10) + '%'; }
+
+        function escapeHtml(s) {
+            return (s||'').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+        }
+
+        async function reEmbedContent() {
+            if (!confirm('⚠️ Re-embedding will:\n• Clear all existing embeddings\n• Download all SharePoint content\n• Re-process and embed everything\n\nThis may take several minutes. Continue?')) {
+                return;
+            }
+            
+            const btn = document.getElementById('reembed-btn');
+            const status = document.getElementById('reembed-status');
+            btn.disabled = true;
+            btn.textContent = 'Re-embedding...';
+            status.style.display = 'block';
+            status.textContent = '⏳ Starting re-embedding process...';
+            
+            try {
+                const res = await fetch('/api/admin/sharepoint/re-embed', {method: 'POST'});
+                const data = await res.json();
+                
+                if (data.success) {
+                    status.textContent = `✅ Success! Embedded ${data.totalDocuments || 0} chunks. Refreshing...`;
+                    setTimeout(() => {
+                        loadDashboard();
+                        status.style.display = 'none';
+                        btn.disabled = false;
+                        btn.textContent = 'Re-embed content';
+                    }, 2000);
+                } else {
+                    status.textContent = `❌ Error: ${data.error || 'Unknown error'}`;
+                    btn.disabled = false;
+                    btn.textContent = 'Re-embed content';
+                }
+            } catch (e) {
+                status.textContent = `❌ Error: ${e.message}`;
+                btn.disabled = false;
+                btn.textContent = 'Re-embed content';
+            }
+        }
+
+        async function resumeEmbedding() {
+            if (!confirm('▶️ Resume embedding will:\n• Continue from where it stopped\n• Only embed documents not yet processed\n• Keep existing embeddings\n\nContinue?')) {
+                return;
+            }
+            
+            const btn = document.getElementById('resume-btn');
+            const status = document.getElementById('reembed-status');
+            btn.disabled = true;
+            btn.textContent = 'Resuming...';
+            status.style.display = 'block';
+            status.textContent = '⏳ Resuming embedding process...';
+            
+            try {
+                const res = await fetch('/api/admin/sharepoint/resume-embed', {method: 'POST'});
+                const data = await res.json();
+                
+                if (data.success) {
+                    status.textContent = `✅ Success! Total documents: ${data.totalDocuments || 0}. Refreshing...`;
+                    setTimeout(() => {
+                        loadDashboard();
+                        status.style.display = 'none';
+                        btn.disabled = false;
+                        btn.textContent = 'Resume embedding';
+                    }, 2000);
+                } else {
+                    status.textContent = `❌ Error: ${data.error || 'Unknown error'}`;
+                    btn.disabled = false;
+                    btn.textContent = 'Resume embedding';
+                }
+            } catch (e) {
+                status.textContent = `❌ Error: ${e.message}`;
+                btn.disabled = false;
+                btn.textContent = 'Resume embedding';
+            }
+        }
+
+        async function incrementalEmbedding() {
+            if (!confirm('🔄 Incremental embedding will:\n• Only process new or updated documents\n• Remove old versions of updated documents\n• Keep unchanged documents as-is\n\nContinue?')) {
+                return;
+            }
+            
+            const btn = document.getElementById('incremental-btn');
+            const status = document.getElementById('reembed-status');
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+            status.style.display = 'block';
+            status.textContent = '⏳ Starting incremental embedding...';
+            
+            try {
+                const res = await fetch('/api/admin/sharepoint/incremental-embed', {method: 'POST'});
+                const data = await res.json();
+                
+                if (data.success) {
+                    status.textContent = `✅ Success! Total documents: ${data.totalDocuments || 0}. Refreshing...`;
+                    setTimeout(() => {
+                        loadDashboard();
+                        status.style.display = 'none';
+                        btn.disabled = false;
+                        btn.textContent = 'Incremental embedding';
+                    }, 2000);
+                } else {
+                    status.textContent = `❌ Error: ${data.error || 'Unknown error'}`;
+                    btn.disabled = false;
+                    btn.textContent = 'Incremental embedding';
+                }
+            } catch (e) {
+                status.textContent = `❌ Error: ${e.message}`;
+                btn.disabled = false;
+                btn.textContent = 'Incremental embedding';
+            }
+        }
+
+        function scrollToFeedback() {
+            const el = document.getElementById('feedback-card');
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.remove('flash');
+            void el.offsetWidth; // reflow to restart animation
+            el.classList.add('flash');
+            setTimeout(() => el.classList.remove('flash'), 1400);
+        }
+
+        let convShown = 0;
+        let convTotal = 0;
+        const convSize = 50;
+
+        async function loadDashboard() {
+            try {
+                const [summary, spStats, docs, recent, feedback] = await Promise.all([
+                    fetchJSON('/api/admin/analytics/summary'),
+                    fetchJSON('/api/admin/stats'),
+                    fetchJSON('/api/admin/documents'),
+                    fetchJSON('/api/admin/conversations/recent'),
+                    fetchJSON('/api/admin/feedback/recent')
+                ]);
+
+                setText('kpi-total', summary.totalConversations);
+                setText('kpi-7d', summary.conversationsLast7d);
+                setText('kpi-feedback', summary.totalFeedback);
+                // Duplicate summary near the table for quick reference
+                setText('sum-total', summary.totalConversations);
+                setText('sum-7d', summary.conversationsLast7d);
+                setText('sum-feedback', summary.totalFeedback);
+                setText('kpi-csat', fmtPct(summary.csat));
+
+                setText('sp-docs', (docs.documentCount ?? '—'));
+                setText('sp-pages', (docs.webpageCount ?? '—'));
+                setText('sp-chunks', (docs.totalChunks ?? '—'));
+                
+                // Show last re-embed time
+                if (docs.lastReEmbed) {
+                    // LocalDateTime from Java comes as "2024-01-15T10:30:00" format
+                    const dateStr = docs.lastReEmbed.toString();
+                    // Try to parse and format it nicely
+                    try {
+                        const date = dateStr.includes('T') ? new Date(dateStr) : new Date(dateStr + 'T00:00:00');
+                        if (!isNaN(date.getTime())) {
+                            setText('last-reembed', date.toLocaleString());
+                        } else {
+                            setText('last-reembed', dateStr);
+                        }
+                    } catch (e) {
+                        setText('last-reembed', dateStr);
+                    }
+                } else {
+                    setText('last-reembed', 'Never');
+                }
+
+                const tbody = document.getElementById('recent-body');
+                tbody.innerHTML = '';
+                // Build a map from conversationId -> feedback entry (latest)
+                const fbByConv = new Map();
+                (feedback || []).forEach(f => { if (!fbByConv.has(f.conversationId)) fbByConv.set(f.conversationId, f); });
+
+                (recent || []).forEach(r => {
+                    const tr = document.createElement('tr');
+                    const fb = fbByConv.get(r.id);
+                    const fbCell = fb ? `${fb.rating === 'positive' ? '👍' : '👎'} ${escapeHtml(fb.comment || '')}` : '<span class="muted">—</span>';
+                    tr.innerHTML = `
+                        <td class="mono">${escapeHtml(r.id)}</td>
+                        <td class="mono">${escapeHtml(r.timestamp)}</td>
+                        <td>${escapeHtml(r.question)}</td>
+                        <td>${escapeHtml(r.response)}</td>
+                        <td>${fbCell}</td>
+                        <td class="mono">${escapeHtml(r.session)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                // Initialize counters and controls for loading more
+                convShown = (recent || []).length;
+                convTotal = summary.totalConversations || 0;
+                const countEl = document.getElementById('conv-count');
+                if (countEl) countEl.textContent = `${convShown} / ${convTotal}`;
+                const loadBtn = document.getElementById('load-more');
+                if (loadBtn) loadBtn.disabled = convShown >= convTotal;
+            } catch (e) {
+                console.error('Error loading dashboard:', e);
+                alert('Failed loading admin data: ' + (e.message || 'Unknown error') + '\n\nCheck browser console for details.');
+            }
+        }
+
+        async function loadMoreConversations() {
+            try {
+                const nextPage = Math.floor(convShown / convSize);
+                const data = await fetchJSON(`/api/admin/conversations?page=${nextPage}&size=${convSize}`);
+                const items = data.items || [];
+                // Fetch feedback for these conversation IDs
+                const ids = items.map(i => i.id).join(',');
+                let fbByConv = {};
+                if (ids.length > 0) {
+                    fbByConv = await fetchJSON(`/api/admin/feedback/by-conversation?ids=${encodeURIComponent(ids)}`);
+                }
+                const tbody = document.getElementById('recent-body');
+                items.forEach(r => {
+                    const tr = document.createElement('tr');
+                    const fb = fbByConv && fbByConv[r.id];
+                    const fbCell = fb ? `${fb.rating === 'positive' ? '👍' : '👎'} ${escapeHtml(fb.comment || '')}` : '<span class="muted">—</span>';
+                    tr.innerHTML = `
+                        <td class="mono">${escapeHtml(r.id)}</td>
+                        <td class="mono">${escapeHtml(r.timestamp)}</td>
+                        <td>${escapeHtml(r.question)}</td>
+                        <td>${escapeHtml(r.response)}</td>
+                        <td>${fbCell}</td>
+                        <td class="mono">${escapeHtml(r.session)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                convShown += items.length;
+                const countEl = document.getElementById('conv-count');
+                if (countEl) countEl.textContent = `${convShown} / ${data.total}`;
+                const loadBtn = document.getElementById('load-more');
+                if (loadBtn) loadBtn.disabled = convShown >= data.total || items.length === 0;
+            } catch (e) {
+                console.error(e);
+                alert('Failed loading more conversations.');
+            }
+        }
+
+        function scrollToConversations() {
+            const el = document.getElementById('recent-card');
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.remove('flash');
+            void el.offsetWidth; // reflow to restart animation
+            el.classList.add('flash');
+            setTimeout(() => el.classList.remove('flash'), 1400);
+        }
+
+        window.addEventListener('load', () => {
+            loadDashboard();
+        });
+    </script>
+</head>
+<body>
+    <header>
+        <div class="title">RAG Assistant · Admin</div>
+        <nav>
+            <a class="button" href="/admin/documents">Manage Documents</a>
+            <a class="button" href="/admin/manual-knowledge">Manual Knowledge Entry</a>
+            <a class="button" href="/">Open Chat</a>
+        </nav>
+    </header>
+
+    <div class="container">
+        <div class="grid">
+            <a href="#recent-card" class="kpi-link" onclick="scrollToConversations(); return false;">
+            <div class="card row-1 kpi-card" title="View conversations">
+                <div class="kpi">
+                    <div class="label">Total conversations</div>
+                    <div class="value" id="kpi-total">—</div>
+                </div>
+            </div>
+            </a>
+            <a href="#recent-card" class="kpi-link" onclick="scrollToConversations(); return false;">
+            <div class="card row-1 kpi-card" title="View conversations in last 7 days">
+                <div class="kpi">
+                    <div class="label">Conversations (last 7d)</div>
+                    <div class="value" id="kpi-7d">—</div>
+                </div>
+            </div>
+            </a>
+            <a href="#feedback-card" class="kpi-link" onclick="scrollToFeedback(); return false;">
+            <div class="card row-1 kpi-card" title="View feedback">
+                <div class="kpi">
+                    <div class="label">Feedback count</div>
+                    <div class="value" id="kpi-feedback">—</div>
+                </div>
+            </div>
+            </a>
+            <a href="#recent-card" class="kpi-link" onclick="scrollToConversations(); return false;">
+            <div class="card row-1 kpi-card" title="View CSAT details">
+                <div class="kpi">
+                    <div class="label">CSAT (thumbs-up rate)</div>
+                    <div class="value" id="kpi-csat">—</div>
+                </div>
+            </div>
+            </a>
+
+            <div class="card row-6">
+                <h3 class="section-title">SharePoint embedding</h3>
+                <div class="muted">Documents: <span class="pill" id="sp-docs">—</span> · Pages: <span class="pill" id="sp-pages">—</span> · Chunks: <span class="pill" id="sp-chunks">—</span></div>
+                <div class="muted" style="margin-top:8px;">Last re-embedded: <span id="last-reembed">—</span></div>
+                <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+                    <a class="button" href="/api/admin/oauth/login">Authenticate Microsoft</a>
+                    <button class="button" id="reembed-btn" onclick="reEmbedContent(); return false;" style="background:transparent; border:1px solid #334155; color:#e2e8f0; cursor:pointer; padding:6px 10px; border-radius:8px; font-size:14px;">Re-embed content</button>
+                    <button class="button" id="resume-btn" onclick="resumeEmbedding(); return false;" style="background:transparent; border:1px solid #334155; color:#e2e8f0; cursor:pointer; padding:6px 10px; border-radius:8px; font-size:14px;">Resume embedding</button>
+                    <button class="button" id="incremental-btn" onclick="incrementalEmbedding(); return false;" style="background:transparent; border:1px solid #334155; color:#e2e8f0; cursor:pointer; padding:6px 10px; border-radius:8px; font-size:14px;">Incremental embedding</button>
+                </div>
+                <div id="reembed-status" style="margin-top:8px; font-size:12px; color:#94a3b8; display:none;"></div>
+            </div>
+
+            <div class="card row-12" id="recent-card">
+                <h3 class="section-title">Recent conversations</h3>
+                <div class="muted" style="margin-bottom:8px;">Most recent 20 conversations</div>
+                <div style="display:flex; gap:16px; margin:8px 0 16px 0; flex-wrap:wrap;">
+                    <div class="pill">Total: <span id="sum-total">—</span></div>
+                    <div class="pill">Last 7d: <span id="sum-7d">—</span></div>
+                    <div class="pill">Feedback: <span id="sum-feedback">—</span></div>
+                </div>
+                <div style="display:flex; align-items:center; justify-content: space-between; margin: 8px 0 6px 0;">
+                    <div class="muted">Showing <span id="conv-count">0 / 0</span></div>
+                    <button class="button" id="load-more" onclick="loadMoreConversations()">Load more</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Timestamp</th>
+                                <th>Question</th>
+                                <th>Response</th>
+                                <th>Feedback</th>
+                                <th>Session</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recent-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+
+
